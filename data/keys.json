@@ -1,0 +1,26 @@
+[
+  {
+    "key_id": "kid-hr-demo",
+    "team": "hr",
+    "hash": "d3279ce462083c09c2cbff0cc36491a9c03be0925eae286efb848fb3c30e424e",
+    "revoked": false
+  },
+  {
+    "key_id": "kid-finance-demo",
+    "team": "finance",
+    "hash": "5e5258b36361e26c54825ac9fe1f5447df9a8b5fa5ebbeaec3aa19b359c43048",
+    "revoked": false
+  },
+  {
+    "key_id": "kid-general-demo",
+    "team": "general",
+    "hash": "8f0fcab098872929406b85503c0ff16686a4ac477af324c88508520f4bce20f4",
+    "revoked": false
+  },
+  {
+    "key_id": "kid-hr-revoked",
+    "team": "hr",
+    "hash": "3ce04257d0bf54e412dc0f81faba7678cc8eafd5e298274078871cbdb9bd4d1f",
+    "revoked": true
+  }
+]

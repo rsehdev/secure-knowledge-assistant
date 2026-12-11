@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "secure-knowledge-local": {
+      "command": "C:/path/to/secure-knowledge-assistant/.venv/Scripts/python.exe",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "C:/path/to/secure-knowledge-assistant",
+      "env": { "SKA_API_KEY": "general_key", "PYTHONPATH": "C:/path/to/secure-knowledge-assistant" }
+    },
+    "secure-knowledge-docker": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8000/mcp/", "--header", "X-API-Key:finance_key"]
+    }
+  }
+}

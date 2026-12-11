@@ -1,0 +1,12 @@
+.venv
+.git
+__pycache__
+data/index
+data/models
+logs
+*.log
+chunks.txt
+run*.txt
+vers.txt
+piplist.txt
+.env
