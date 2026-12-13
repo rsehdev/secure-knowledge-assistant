@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Unit and security tests
+    runs-on: ubuntu-latest
+    env:
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      FASTEMBED_CACHE_PATH: /home/runner/.cache/fastembed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Cache embedding and reranker models
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.cache/fastembed
+          key: fastembed-${{ hashFiles('app/config.py') }}
+      - name: Run tests
+        run: python -m pytest -q
+
+  docker:
+    name: docker compose up + smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start (no LLM key, extractive mode)
+        run: docker compose up --build -d
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:8000/health; then echo; exit 0; fi
+            sleep 2
+          done
+          echo "server did not become healthy"; exit 1
+      - name: Smoke test the API and MCP endpoint
+        run: |
+          set -e
+          fail() { echo "FAILED: $1"; exit 1; }
+          ask() { curl -s -X POST http://localhost:8000/ask -H "Content-Type: application/json" -H "X-API-Key: $1" -d "{\"question\": \"$2\"}"; }
+
+          echo "--- hr_key: annual leave must be 24 days (current v2), with citation"
+          out=$(ask hr_key "How many days of annual leave do employees get?"); echo "$out"
+          echo "$out" | grep -q "24 days" || fail "expected 24 days"
+          echo "$out" | grep -q "hr-leave-policy" || fail "expected Leave Policy citation"
+
+          echo "--- finance_key: Band C must be refused without leaking figures"
+          out=$(ask finance_key "What is the salary range for Band C?"); echo "$out"
+          echo "$out" | grep -q "I don't know" || fail "expected refusal"
+          if echo "$out" | grep -q "130,000"; then fail "salary figure leaked"; fi
+
+          echo "--- no key and revoked key must get 401"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8000/ask -H "Content-Type: application/json" -d '{"question":"hi"}')
+          [ "$code" = "401" ] || fail "no key returned $code"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8000/ask -H "Content-Type: application/json" -H "X-API-Key: revoked_key" -d '{"question":"hi"}')
+          [ "$code" = "401" ] || fail "revoked key returned $code"
+
+          echo "--- restricted section and missing section must be identical"
+          a=$(curl -s -w " %{http_code}" http://localhost:8000/documents/hr-salary-bands/sections/band-structure -H "X-API-Key: finance_key")
+          b=$(curl -s -w " %{http_code}" http://localhost:8000/documents/made-up/sections/nothing -H "X-API-Key: finance_key")
+          echo "$a"
+          [ "$a" = "$b" ] || fail "restricted and missing responses differ"
+
+          echo "--- MCP list_sources with general_key must return exactly the 5 'all' documents"
+          out=$(curl -s -X POST http://localhost:8000/mcp/ -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" -H "X-API-Key: general_key" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_sources","arguments":{}}}')
+          ids=$(echo "$out" | grep -oE '"?(all|hr|finance)-[a-z]+(-[a-z]+)*' | tr -d '"' | sort -u)
+          echo "$ids"
+          [ "$(echo "$ids" | grep -c '^all-')" = "5" ] || fail "expected 5 'all' documents"
+          if echo "$ids" | grep -qE '^(hr|finance)-'; then fail "restricted document listed"; fi
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8000/mcp/ -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+          [ "$code" = "401" ] || fail "MCP without key returned $code"
+
+          echo "--- audit log must exist and contain no raw keys"
+          sleep 1
+          [ -s logs/audit.jsonl ] || fail "audit log missing"
+          if grep -qE 'hr_key|finance_key|general_key|revoked_key' logs/audit.jsonl; then fail "raw key in audit log"; fi
+          echo "all smoke tests passed"
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Stop
+        if: always()
+        run: docker compose down

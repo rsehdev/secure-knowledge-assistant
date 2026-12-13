@@ -1,5 +1,9 @@
 # Secure Knowledge Assistant
 
+[![CI](https://github.com/rsehdev/secure-knowledge-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/rsehdev/secure-knowledge-assistant/actions/workflows/ci.yml)
+
+CI builds the image with `docker compose up --build` and smoke-tests it on every push. It checks the cited answer, the refusal, the 401s, identical not-found replies, MCP `list_sources` and the audit log. It also runs the test suite.
+
 Answers employee questions from company documents, with a citation for every answer. Each user sees only what their team is allowed to see, and the assistant says "I don't know" when the documents have no answer. It runs as an **MCP server** (Claude tool) and as a **REST API** (`POST /ask`).
 
 ## Quick start
